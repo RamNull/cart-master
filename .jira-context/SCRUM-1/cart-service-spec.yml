@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info:
+  title: Simple Cart Service API
+  description: |
+    A minimal Cart REST API for creating and managing shopping carts and items.
+    The API supports creating a cart, retrieving it, adding/updating/removing items, and deleting the cart.
+  version: "1.0.0"
+servers:
+  - url: https://api.example.com
+    description: Production server (example)
+  - url: http://localhost:3000
+    description: Local development
+paths:
+  /carts:
+    post:
+      summary: Create a new cart
+      operationId: createCart
+      requestBody:
+        description: Optional initial cart payload
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartCreate'
+            examples:
+              empty:
+                value: {}
+              withItems:
+                value:
+                  userId: "user-123"
+                  currency: "USD"
+                  items:
+                    - sku: "SKU-123"
+                      name: "T-shirt"
+                      price: 1999
+                      quantity: 2
+      responses:
+        "201":
+          description: Cart created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        "400":
+          description: Bad request (validation error)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /carts/{cartId}:
+    get:
+      summary: Get cart by id
+      operationId: getCart
+      parameters:
+        - $ref: '#/components/parameters/cartId'
+      responses:
+        "200":
+          description: Cart retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        "404":
+          description: Cart not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Delete a cart
+      operationId: deleteCart
+      parameters:
+        - $ref: '#/components/parameters/cartId'
+      responses:
+        "204":
+          description: Cart deleted (no content)
+        "404":
+          description: Cart not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /carts/{cartId}/items:
+    post:
+      summary: Add an item to a cart
+      operationId: addItem
+      parameters:
+        - $ref: '#/components/parameters/cartId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartItemCreate'
+            example:
+              sku: "SKU-456"
+              name: "Sneakers"
+              price: 4999
+              quantity: 1
+      responses:
+        "200":
+          description: Item added/updated in cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: Cart not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /carts/{cartId}/items/{itemId}:
+    put:
+      summary: Update an item (typically quantity) in the cart
+      operationId: updateItem
+      parameters:
+        - $ref: '#/components/parameters/cartId'
+        - $ref: '#/components/parameters/itemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quantity:
+                  type: integer
+                  minimum: 1
+              required:
+                - quantity
+            example:
+              quantity: 3
+      responses:
+        "200":
+          description: Item updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "404":
+          description: Cart or item not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Remove an item from the cart
+      operationId: removeItem
+      parameters:
+        - $ref: '#/components/parameters/cartId'
+        - $ref: '#/components/parameters/itemId'
+      responses:
+        "200":
+          description: Item removed and cart returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        "404":
+          description: Cart or item not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  parameters:
+    cartId:
+      name: cartId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Unique identifier of the cart
+    itemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Unique identifier of the cart item (client or server assigned)
+  schemas:
+    CartCreate:
+      type: object
+      properties:
+        userId:
+          type: string
+          description: Optional owner of the cart (if known)
+        currency:
+          type: string
+          description: Currency code (ISO 4217). Defaults to USD.
+          example: USD
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItemCreate'
+      additionalProperties: false
+    Cart:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Cart identifier
+        userId:
+          type: string
+          nullable: true
+        currency:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+        totalAmount:
+          type: integer
+          description: Sum of (price * quantity) in smallest currency unit (e.g., cents)
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - items
+        - currency
+      additionalProperties: false
+    CartItemCreate:
+      type: object
+      required:
+        - sku
+        - price
+        - quantity
+      properties:
+        sku:
+          type: string
+          description: Stock keeping unit
+        name:
+          type: string
+          description: Human readable product name
+        price:
+          type: integer
+          description: Price in smallest currency unit (e.g., cents)
+          minimum: 0
+        quantity:
+          type: integer
+          minimum: 1
+    CartItem:
+      allOf:
+        - $ref: '#/components/schemas/CartItemCreate'
+        - type: object
+          properties:
+            id:
+              type: string
+              description: Unique cart-item id (generated or client-provided)
+          required:
+            - id
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code
+        message:
+          type: string
+          description: Human readable error message
+        details:
+          type: object
+          description: Optional additional fields
+      required:
+        - code
+        - message
+  examples:
+    CartExample:
+      value:
+        id: "cart-abc-123"
+        userId: "user-123"
+        currency: "USD"
+        items:
+          - id: "item-1"
+            sku: "SKU-123"
+            name: "T-shirt"
+            price: 1999
+            quantity: 2
+          - id: "item-2"
+            sku: "SKU-456"
+            name: "Sneakers"
+            price: 4999
+            quantity: 1
+        totalAmount: 8997
+        createdAt: "2025-11-14T12:00:00Z"
+        updatedAt: "2025-11-14T12:10:00Z"
+security: []
+tags:
+  - name: carts
+    description: Cart management endpoints
+``yaml
+
+Notes
+-----
+- The Cart API uses integer amounts in the smallest currency unit to avoid floating point issues.
+- Item IDs may be generated by the service if not provided.
+- For production, add authentication (e.g., bearer token) and rate limiting on endpoints.
+- Add DB schema if persistent storage is required. Example Postgres schema:
+  - carts (id PK, user_id, currency, created_at, updated_at)
+  - cart_items (id PK, cart_id FK, sku, name, price, quantity)
